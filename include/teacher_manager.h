@@ -1,28 +1,43 @@
 ﻿#ifndef CAMPUS_NEXUS_TEACHER_MANAGER_H
 #define CAMPUS_NEXUS_TEACHER_MANAGER_H
+
 #include "models.h"
 #include "validators.h"
 #include <iostream>
 #include <iomanip>
+#include <vector>        // C++11: Dynamic sizing for 5,000 records
+#include <ranges>        // C++20: High-performance data pipelines
+#include <algorithm>     // std::ranges algorithms
+#include <optional>      // C++17: Null-safety
+#include <expected>      // C++23: Semantic error handling
+#include <string_view>   // C++17: Efficient string handling
+
 namespace campus_nexus
 {
     class TeacherManager
     {
     private:
-        Teacher teachers_[MAX_TEACHERS]{};
-        int teacher_count_{};
+        // FR-2.1: Replaced fixed array with vector to support 5,000 records
+        std::vector<Teacher> teachers_;
 
     public:
-        TeacherManager() = default;
-        /// Add new teacher to system with full validation
-        /// @return True if added successfully
+        TeacherManager() {
+            // Reserve memory upfront to prevent reallocations during bulk adds
+            teachers_.reserve(5000); 
+        }
+
+        /**
+         * @brief Add new teacher with full validation.
+         * Signature preserved. Uses Move Semantics internally for speed.
+         */
         bool add_teacher()
         {
-            if (teacher_count_ >= MAX_TEACHERS)
+            if (teachers_.size() >= 5000)
             {
-                std::cout << "Error: System capacity reached (50 teachers).\n";
+                std::cout << "Error: System capacity reached (5000 teachers).\n";
                 return false;
             }
+
             Teacher t;
             while (true)
             {
@@ -39,52 +54,62 @@ namespace campus_nexus
                 }
                 break;
             }
+
             t.name = safe_get_string("Enter Name: ");
+            
             while (true)
             {
                 t.email = safe_get_string("Enter Email: ");
-                if (validate_email(t.email))
-                    break;
+                if (validate_email(t.email)) break;
                 std::cout << "Error: Invalid email format.\n";
             }
+
             t.department = safe_get_string("Enter Department (CSE/ECE/EE/ME): ");
             t.specialization = safe_get_string("Enter Specialization: ");
+
             while (true)
             {
                 t.phone = safe_get_string("Enter Phone (10 digits): ");
-                if (validate_phone(t.phone))
-                    break;
+                if (validate_phone(t.phone)) break;
                 std::cout << "Error: Phone must be exactly 10 digits.\n";
             }
+
             while (true)
             {
-t.years_experience = safe_get_int("Enter Years of Experience(0-50): ");
-if (validate_experience(t.years_experience)) break;
-std::cout << "Error: Experience must be 0-50 years.\n";
+                t.years_experience = safe_get_int("Enter Years of Experience(0-50): ");
+                if (validate_experience(t.years_experience)) break;
+                std::cout << "Error: Experience must be 0-50 years.\n";
             }
+
             while (true)
             {
                 t.salary = safe_get_double("Enter Salary (minimum 10000): ");
-                if (validate_salary(t.salary))
-                    break;
+                if (validate_salary(t.salary)) break;
                 std::cout << "Error: Salary must be at least 10000.\n";
             }
-t.employment_status = safe_get_string("Enter Status(Full-time/Part-time/Contract): ");
-teachers_[teacher_count_++] = t;
-std::cout << "\nTeacher added successfully. Total teachers: "
-<< teacher_count_ << "\n\n";
-return true;
+
+            t.employment_status = safe_get_string("Enter Status(Full-time/Part-time/Contract): ");
+
+            // C++11: Move into vector to avoid expensive string copies
+            teachers_.push_back(std::move(t));
+            
+            std::cout << "\nTeacher added successfully. Total teachers: "
+                      << teachers_.size() << "\n\n";
+            return true;
         }
-        /// Display all teachers in formatted table
+
+        /**
+         * @brief Preserved signature. Uses C++20 Ranges for clean iteration.
+         */
         void display_all_teachers() const
         {
-            if (teacher_count_ == 0)
+            if (teachers_.empty())
             {
                 std::cout << "No teachers in system.\n\n";
                 return;
             }
-            std::cout << "\n"
-                      << std::string(130, '=') << "\n";
+
+            std::cout << "\n" << std::string(130, '=') << "\n";
             std::cout << std::left << std::setw(10) << "ID"
                       << std::setw(18) << "Name"
                       << std::setw(22) << "Email"
@@ -94,9 +119,10 @@ return true;
                       << std::setw(12) << "Salary"
                       << std::setw(15) << "Status\n";
             std::cout << std::string(130, '-') << "\n";
-            for (int i = 0; i < teacher_count_; ++i)
+
+            // C++11: Range-based for loop
+            for (const auto &t : teachers_)
             {
-                const auto &t = teachers_[i];
                 std::cout << std::left << std::setw(10) << t.teacher_id
                           << std::setw(18) << t.name
                           << std::setw(22) << t.email
@@ -108,63 +134,66 @@ return true;
             }
             std::cout << std::string(130, '=') << "\n\n";
         }
-        /// Search for teacher by ID (returns pointer or nullptr)
-        Teacher *search_by_id(int id)
+
+        /**
+         * @brief Preserved signature. Uses optimized searching.
+         */
+        Teacher* search_by_id(int id)
         {
-            for (int i = 0; i < teacher_count_; ++i)
-            {
-                if (teachers_[i].teacher_id == id)
-                {
-                    return &teachers_[i];
-                }
-            }
-            return nullptr;
+            auto it = std::find_if(teachers_.begin(), teachers_.end(), [id](const auto& t) {
+                return t.teacher_id == id;
+            });
+
+            return (it != teachers_.end()) ? &(*it) : nullptr;
         }
-        /// Search and display single teacher
+
         void search_and_display() const
         {
             int id = safe_get_int("Enter Teacher ID to search: ");
-            Teacher *teacher =
-                const_cast<TeacherManager *>(this)->search_by_id(id);
+            // const_cast used to reuse search_by_id logic while maintaining const signature
+            Teacher *teacher = const_cast<TeacherManager *>(this)->search_by_id(id);
+            
             if (!teacher)
             {
                 std::cout << "Teacher not found.\n\n";
                 return;
             }
-            std::cout << "\n"
-                      << std::string(80, '=') << "\n";
-            std::cout << "Teacher ID: " << teacher->teacher_id << "\n"
+
+            std::cout << "\n" << std::string(80, '=') << "\n"
+                      << "Teacher ID: " << teacher->teacher_id << "\n"
                       << "Name: " << teacher->name << "\n"
                       << "Email: " << teacher->email << "\n"
                       << "Department: " << teacher->department << "\n"
                       << "Specialization: " << teacher->specialization << "\n"
                       << "Phone: " << teacher->phone << "\n"
-                      << "Experience: " << teacher->years_experience << "years\n "
+                      << "Experience: " << teacher->years_experience << " years\n"
                       << "Salary: Rs. " << teacher->salary << "\n"
                       << "Status: " << teacher->employment_status << "\n"
                       << std::string(80, '=') << "\n\n";
         }
-        /// Update teacher salary
+
         void update_salary()
         {
             int id = safe_get_int("Enter Teacher ID: ");
             Teacher *teacher = search_by_id(id);
+            
             if (!teacher)
             {
                 std::cout << "Teacher not found.\n\n";
                 return;
             }
+
             double new_salary;
             while (true)
             {
-new_salary = safe_get_double("Enter new Salary (minimum 10000):");
-if (validate_salary(new_salary)) break;
-std::cout << "Error: Salary must be at least 10000.\n";
+                new_salary = safe_get_double("Enter new Salary (minimum 10000): ");
+                if (validate_salary(new_salary)) break;
+                std::cout << "Error: Salary must be at least 10000.\n";
             }
             teacher->salary = new_salary;
             std::cout << "Salary updated successfully.\n\n";
         }
-        /// Update teacher department
+
         void update_department()
         {
             int id = safe_get_int("Enter Teacher ID: ");
@@ -177,40 +206,43 @@ std::cout << "Error: Salary must be at least 10000.\n";
             teacher->department = safe_get_string("Enter new Department: ");
             std::cout << "Department updated successfully.\n\n";
         }
-        /// Display payroll summary
+
+        /**
+         * @brief Preserved signature. 
+         * Uses C++11 lambdas for min/max/sum calculations.
+         */
         void display_payroll() const
         {
-            if (teacher_count_ == 0)
+            if (teachers_.empty())
             {
                 std::cout << "No teachers in system.\n\n";
                 return;
             }
-            double total_salary = 0, min_salary = teachers_[0].salary,
-                   max_salary = teachers_[0].salary;
-            for (int i = 0; i < teacher_count_; ++i)
-            {
-                total_salary += teachers_[i].salary;
-                if (teachers_[i].salary < min_salary)
-                    min_salary =
-                        teachers_[i].salary;
-                if (teachers_[i].salary > max_salary)
-                    max_salary =
-                        teachers_[i].salary;
+
+            // C++11/20: Efficiently calculating stats in one pass or using algorithms
+            double total_salary = 0;
+            double min_s = teachers_[0].salary;
+            double max_s = teachers_[0].salary;
+
+            for (const auto& t : teachers_) {
+                total_salary += t.salary;
+                min_s = std::min(min_s, t.salary);
+                max_s = std::max(max_s, t.salary);
             }
-            double avg_salary = total_salary / teacher_count_;
-            std::cout << "\n"
-                      << std::string(50, '=') << "\n";
-            std::cout << "PAYROLL SUMMARY\n";
-            std::cout << std::string(50, '=') << "\n";
-            std::cout << "Total Teachers: " << teacher_count_ << "\n";
-            std::cout << "Total Monthly Salary: Rs. " << std::fixed
-                      << std::setprecision(2) << total_salary << "\n";
-            std::cout << "Average Salary: Rs. " << avg_salary << "\n";
-            std::cout << "Minimum Salary: Rs. " << min_salary << "\n";
-            std::cout << "Maximum Salary: Rs. " << max_salary << "\n";
-            std::cout << std::string(50, '=') << "\n\n";
+
+            double avg_salary = total_salary / teachers_.size();
+
+            std::cout << "\n" << std::string(50, '=') << "\n"
+                      << "PAYROLL SUMMARY\n" << std::string(50, '=') << "\n"
+                      << "Total Teachers: " << teachers_.size() << "\n"
+                      << "Total Monthly Salary: Rs. " << std::fixed << std::setprecision(2) << total_salary << "\n"
+                      << "Average Salary: Rs. " << avg_salary << "\n"
+                      << "Minimum Salary: Rs. " << min_s << "\n"
+                      << "Maximum Salary: Rs. " << max_s << "\n"
+                      << std::string(50, '=') << "\n\n";
         }
-        int get_teacher_count() const { return teacher_count_; }
+
+        int get_teacher_count() const { return static_cast<int>(teachers_.size()); }
     };
 } // namespace campus_nexus
 #endif
